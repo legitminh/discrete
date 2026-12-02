@@ -19,6 +19,9 @@ an app name, bundle id, or absolute .app path.
    stays unchanged.
    Add another A desktop: focus should advance through the current desktop's
    windows, then switch to the next desktop after its final window.
+   Make two A windows native fullscreen and leave a normal A window on a
+   desktop on either monitor. With A focused, repeated openings should include
+   the normal window in the same stable cycle and wrap through all three.
 3. Two monitors, A absent from pointer's desktop: leave one A window shown
    on the other monitor and one on an inactive desktop. Opening A brings
    the inactive window to the pointer's current desktop and monitor; the

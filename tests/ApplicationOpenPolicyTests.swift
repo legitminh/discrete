@@ -68,6 +68,15 @@ struct ApplicationOpenPolicyTests {
         assert(ApplicationOpenPolicy.choose(windows: mixedDesktops, display: "left", currentSpace: 40,
                                             orderedSpaces: spaces, monitorCount: 1, focusedWindowID: 200) == .focus(300),
                "After the final window on this Space, advance to the next app Space")
+        let fullscreenAndNormal = [window(100, 40, shown: true, fullscreen: true),
+                                   window(200, 10, fullscreen: true),
+                                   window(300, 90, display: "right")]
+        assert(ApplicationOpenPolicy.choose(windows: fullscreenAndNormal, display: "left", currentSpace: 10,
+                                            orderedSpaces: spaces, monitorCount: 2, focusedWindowID: 200) == .focus(300),
+               "A focused fullscreen window must advance to the next normal app window, even on another monitor")
+        assert(ApplicationOpenPolicy.choose(windows: fullscreenAndNormal, display: "right", currentSpace: 90,
+                                            orderedSpaces: spaces, monitorCount: 2, focusedWindowID: 300) == .focus(100),
+               "The focused app window cycle must wrap across normal and fullscreen windows")
         // Dual-monitor activation must never tear down a fullscreen Space,
         // whether that window is currently visible or on an inactive Space.
         assert(choose([window(300, 90, fullscreen: true)], monitors: 2) == .focus(300),
@@ -119,6 +128,6 @@ struct ApplicationOpenPolicyTests {
         assert(choose(mailWindows.filter { realNormalWindow.contains($0.id) }, current: 680, monitors: 2,
                       ordered: [3, 770, 680, 22]) == .bring(26640),
                "Confirmed normal windows retain the existing summon policy")
-        print("Application opening policy and window metadata: 33 scenarios passed")
+        print("Application opening policy and window metadata: 35 scenarios passed")
     }
 }

@@ -250,12 +250,14 @@ open application intelligently
                discrete/Builtins/NativeSpaceTransition.swift (settle/cancellation)
                discrete/Builtins/WindowMover.swift (monitor placement)
     does:      the same intelligent opening used for .app resources and
-               app search results. if A is displayed on the pointer's
-               current desktop, cycle to A's next desktop on that monitor
-               in Mission Control order, wrapping around. multiple windows
-               on one desktop cycle focus in stable window-id order before
-               advancing to the next desktop. with only one local desktop,
-               focus wraps to its first window without switching desktops.
+               app search results. when a window of A is focused, cycle to
+               A's next eligible window in Mission Control desktop order,
+               wrapping around. normal and native-fullscreen windows share
+               one cycle, including across monitors; stable window ids break
+               ties within a desktop. when another app is focused and A is
+               displayed on the pointer's current desktop, use desktop order
+               on that monitor. with only one local desktop, focus its first
+               window without switching desktops.
                all-desktops windows don't create extra desktop stops.
                opening from another app focuses A's first local window.
                if A isn't displayed locally and there are multiple monitors,

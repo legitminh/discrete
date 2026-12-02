@@ -21,16 +21,16 @@ enum ApplicationOpenPolicy {
     static func choose(windows: [Window], display: String, currentSpace: UInt64,
                        orderedSpaces: [UInt64], monitorCount: Int, focusedWindowID: UInt32? = nil) -> Action {
         guard let first = windows.first else { return .launch }
+        if let focusedWindowID, let focusedIndex = windows.firstIndex(where: { $0.id == focusedWindowID }) {
+            // Once the app itself is focused, cycle its complete stable window
+            // order. A normal window on another desktop or monitor is just as
+            // eligible as a native-fullscreen window.
+            return .focus(windows[(focusedIndex + 1) % windows.count].id)
+        }
         let local = windows.filter { $0.display == display }
         let currentWindows = local.filter { $0.isDisplayed && $0.spaces.contains(currentSpace) }
-        let current = currentWindows.first { $0.id == focusedWindowID } ?? currentWindows.first
+        let current = currentWindows.first
         if let current {
-            let focusedIndex = currentWindows.firstIndex { $0.id == focusedWindowID }
-            // Visiting another window on this desktop only changes focus.
-            // After its last window, advance to the next app desktop.
-            if let focusedIndex, focusedIndex + 1 < currentWindows.count {
-                return .focus(currentWindows[focusedIndex + 1].id)
-            }
             let start = orderedSpaces.firstIndex(of: currentSpace) ?? 0
             let following = Array(orderedSpaces.dropFirst(start + 1)) + Array(orderedSpaces.prefix(start))
             for space in following {
@@ -38,9 +38,6 @@ enum ApplicationOpenPolicy {
                 if let next = local.first(where: { $0.spaces.contains(space) && !$0.spaces.contains(currentSpace) }) {
                     return .focus(next.id)
                 }
-            }
-            if focusedIndex != nil, currentWindows.count > 1 {
-                return .focus(currentWindows[0].id)
             }
             return .focus(current.id)
         }
