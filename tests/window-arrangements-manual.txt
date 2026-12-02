@@ -20,7 +20,8 @@ Live normal-Space checks:
    eligible and those minimized windows stay minimized after the split arrives.
 4. Put an unminimized window on every normal desktop, then arrange again.
    Mission Control briefly appears, one new desktop is created on A's monitor,
-   and the chosen windows are the only unminimized windows placed there.
+   the new desktop is automatically focused, Mission Control closes, and the
+   chosen windows are the only unminimized windows placed there.
 5. Run another split from a different occupied desktop. It uses another empty
    or new desktop, so the two split groups never overlap.
 6. In the builtin picker and builtin search, verify every arrangement row has

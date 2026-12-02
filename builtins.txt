@@ -128,8 +128,10 @@ horizontal split
                dialog. minimized windows do not make a desktop occupied. if no
                empty desktop exists, briefly open Mission Control and press its
                Accessibility add-desktop control, then verify the new normal
-               Space appeared. fullscreen windows leave fullscreen, every chosen
-               window moves to that empty/new desktop, Discrete switches there,
+               Space appeared. press that desktop's own Accessibility button so
+               macOS focuses it and closes Mission Control as one action.
+               fullscreen windows leave fullscreen, every chosen window moves
+               to that empty/new desktop, Discrete switches there,
                and the requested geometry is applied to the monitor's visible
                frame. this prevents arrangements created at different times from
                overlapping and making their window groups indistinguishable.

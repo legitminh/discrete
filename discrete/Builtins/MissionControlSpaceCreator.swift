@@ -70,7 +70,9 @@ enum MissionControlSpaceCreator {
            let created = display.spaces.first(where: {
                !before.contains($0) && !display.fullscreenSpaces.contains($0)
            }) {
-            closeMissionControl()
+            // Keep Mission Control open. The controller focuses the created
+            // desktop by pressing its own AX button, which also closes Mission
+            // Control reliably; Escape did not guarantee either outcome.
             completion(created)
             return
         }
@@ -86,9 +88,78 @@ enum MissionControlSpaceCreator {
         }
     }
 
+    /// Presses the specified desktop in Mission Control. Unlike a synthetic
+    /// Escape followed by a Space gesture, AXPress atomically selects the new
+    /// desktop and dismisses Mission Control.
+    static func focusDesktop(_ spaceID: UInt64, on screen: NSScreen, displayID: String,
+                             completion: @escaping (Bool) -> Void) {
+        guard let screenNumber = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
+            closeMissionControl()
+            completion(false)
+            return
+        }
+        focusDesktop(spaceID, displayNumber: screenNumber.uint32Value, displayID: displayID,
+                     attempts: 30, completion: completion)
+    }
+
+    private static func focusDesktop(_ spaceID: UInt64, displayNumber: CGDirectDisplayID,
+                                     displayID: String, attempts: Int,
+                                     completion: @escaping (Bool) -> Void) {
+        if let button = desktopButton(spaceID: spaceID, displayNumber: displayNumber),
+           AXUIElementPerformAction(button, kAXPressAction as CFString) == .success {
+            waitForFocus(spaceID, displayNumber: displayNumber, displayID: displayID,
+                         attempts: 40, completion: completion)
+            return
+        }
+        guard attempts > 0 else {
+            closeMissionControl()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { completion(false) }
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            focusDesktop(spaceID, displayNumber: displayNumber, displayID: displayID,
+                         attempts: attempts - 1, completion: completion)
+        }
+    }
+
+    private static func waitForFocus(_ spaceID: UInt64, displayNumber: CGDirectDisplayID,
+                                     displayID: String, attempts: Int,
+                                     completion: @escaping (Bool) -> Void) {
+        let isCurrent = ApplicationSpaces.displays()?.first(where: { $0.id == displayID })?.currentSpace == spaceID
+        let missionControlClosed = addDesktopButton(displayNumber: displayNumber) == nil
+        if isCurrent && missionControlClosed {
+            completion(true)
+        } else if attempts > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                waitForFocus(spaceID, displayNumber: displayNumber, displayID: displayID,
+                             attempts: attempts - 1, completion: completion)
+            }
+        } else {
+            closeMissionControl()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { completion(false) }
+        }
+    }
+
     /// On macOS 26 Mission Control lives in Dock's AX tree. macOS 27 moved it
     /// to WindowManager, so probe both hosts and follow stable mc.* identifiers.
     private static func addDesktopButton(displayNumber: CGDirectDisplayID) -> AXUIElement? {
+        missionControlElement(displayNumber: displayNumber, identifier: "mc.spaces.add")
+    }
+
+    private static func desktopButton(spaceID: UInt64,
+                                      displayNumber: CGDirectDisplayID) -> AXUIElement? {
+        guard let display = ApplicationSpaces.displays()?.first(where: { display in
+            display.spaces.contains(spaceID) && screenNumber(for: display.id) == displayNumber
+        }),
+              let index = display.spaces.firstIndex(of: spaceID),
+              let list = missionControlElement(displayNumber: displayNumber,
+                                               identifier: "mc.spaces.list") else { return nil }
+        let buttons = children(of: list)
+        return buttons.indices.contains(index) ? buttons[index] : nil
+    }
+
+    private static func missionControlElement(displayNumber: CGDirectDisplayID,
+                                              identifier target: String) -> AXUIElement? {
         let bundleIDs = ["com.apple.dock", "com.apple.WindowManager"]
         for bundleID in bundleIDs {
             for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID) {
@@ -96,9 +167,19 @@ enum MissionControlSpaceCreator {
                 AXUIElementSetMessagingTimeout(root, 0.25)
                 guard let missionControl = descendant(of: root, identifier: "mc"),
                       let display = displayGroup(of: missionControl, displayNumber: displayNumber),
-                      let button = descendant(of: display, identifier: "mc.spaces.add") else { continue }
-                return button
+                      let element = descendant(of: display, identifier: target) else { continue }
+                return element
             }
+        }
+        return nil
+    }
+
+    private static func screenNumber(for displayID: String) -> CGDirectDisplayID? {
+        for screen in NSScreen.screens {
+            guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
+                  let uuid = CGDisplayCreateUUIDFromDisplayID(number.uint32Value)?.takeRetainedValue(),
+                  CFUUIDCreateString(nil, uuid) as String == displayID else { continue }
+            return number.uint32Value
         }
         return nil
     }

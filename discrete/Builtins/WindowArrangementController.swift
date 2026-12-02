@@ -233,14 +233,21 @@ final class WindowArrangementController {
                 if created == nil { print("🪟 Couldn't create an exclusive desktop for \(layout.name)") }
                 return
             }
-            self.move(windows, toExclusiveSpace: created, displayID: displayID,
-                      layout: layout, targetScreen: targetScreen, generation: generation)
+            MissionControlSpaceCreator.focusDesktop(
+                created, on: targetScreen, displayID: displayID
+            ) { [weak self] focused in
+                guard let self, self.arrangementGeneration == generation else { return }
+                self.move(windows, toExclusiveSpace: created, displayID: displayID,
+                          layout: layout, targetScreen: targetScreen,
+                          generation: generation, destinationIsFocused: focused)
+            }
         }
     }
 
     private func move(_ windows: [WindowReference], toExclusiveSpace destination: UInt64,
                       displayID: String, layout: WindowArrangementLayout,
-                      targetScreen: NSScreen, generation: Int) {
+                      targetScreen: NSScreen, generation: Int,
+                      destinationIsFocused: Bool = false) {
         let group = DispatchGroup()
         var allMoved = true
         for window in windows where ApplicationSpaces.spaces(for: window.key.id)?.contains(destination) != true {
@@ -254,6 +261,10 @@ final class WindowArrangementController {
             guard let self, self.arrangementGeneration == generation else { return }
             guard allMoved else {
                 print("🪟 Couldn't move every selected window to the exclusive desktop")
+                return
+            }
+            if destinationIsFocused {
+                self.place(windows, layout: layout, targetScreen: targetScreen)
                 return
             }
             ApplicationSpaces.switchToSpace(
