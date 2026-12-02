@@ -23,12 +23,14 @@ final class WindowArrangementController {
     private struct Session {
         let layout: WindowArrangementLayout
         let targetScreen: NSScreen
+        let generation: Int
         var windows: [WindowReference]
     }
 
     private var history: [WindowKey] = []
     private var observationTimer: Timer?
     private var session: Session?
+    private var arrangementGeneration = 0
 
     var isDiscreteActive: (() -> Bool)?
     var onPromptChanged: ((Prompt?) -> Void)?
@@ -44,6 +46,8 @@ final class WindowArrangementController {
 
     func run(_ layout: WindowArrangementLayout) {
         // A newly invoked arrangement replaces any unfinished selection.
+        arrangementGeneration += 1
+        let generation = arrangementGeneration
         session = nil
         guard let current = focusedWindow(), let targetScreen = screen(for: current.element) else {
             onPromptChanged?(nil)
@@ -53,7 +57,8 @@ final class WindowArrangementController {
         record(current.key)
 
         if isFullScreen(current.element) {
-            session = Session(layout: layout, targetScreen: targetScreen, windows: [current])
+            session = Session(layout: layout, targetScreen: targetScreen,
+                              generation: generation, windows: [current])
             onPromptChanged?(Prompt(chosenCount: 1, requiredCount: layout.windowCount))
             return
         }
@@ -65,7 +70,8 @@ final class WindowArrangementController {
             return
         }
         onPromptChanged?(nil)
-        arrange(Array(candidates.prefix(layout.windowCount)), layout: layout, targetScreen: targetScreen)
+        arrange(Array(candidates.prefix(layout.windowCount)), layout: layout,
+                targetScreen: targetScreen, generation: generation)
     }
 
     /// Called by Discrete's already-installed keyboard tap. It observes Enter
@@ -83,7 +89,8 @@ final class WindowArrangementController {
         } else {
             self.session = nil
             onPromptChanged?(nil)
-            arrange(session.windows, layout: session.layout, targetScreen: session.targetScreen)
+            arrange(session.windows, layout: session.layout, targetScreen: session.targetScreen,
+                    generation: session.generation)
         }
     }
 
@@ -168,17 +175,22 @@ final class WindowArrangementController {
         return nil
     }
 
-    private func arrange(_ windows: [WindowReference], layout: WindowArrangementLayout, targetScreen: NSScreen) {
+    private func arrange(_ windows: [WindowReference], layout: WindowArrangementLayout,
+                         targetScreen: NSScreen, generation: Int) {
         let fullscreen = windows.filter { isFullScreen($0.element) }
         guard !fullscreen.isEmpty else {
-            place(windows, layout: layout, targetScreen: targetScreen)
+            moveToExclusiveDesktopAndPlace(windows, layout: layout, targetScreen: targetScreen,
+                                           generation: generation)
             return
         }
         for window in fullscreen { setFullScreen(false, window.element) }
         waitUntilWindowed(fullscreen, attempts: 26) { [weak self] in
-            guard let self else { return }
+            guard let self, self.arrangementGeneration == generation else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                self.gatherAndPlace(windows, layout: layout, targetScreen: targetScreen)
+                guard self.arrangementGeneration == generation else { return }
+                self.moveToExclusiveDesktopAndPlace(windows, layout: layout,
+                                                    targetScreen: targetScreen,
+                                                    generation: generation)
             }
         }
     }
@@ -195,21 +207,110 @@ final class WindowArrangementController {
         }
     }
 
-    private func gatherAndPlace(_ windows: [WindowReference], layout: WindowArrangementLayout, targetScreen: NSScreen) {
-        let firstSpaces = ApplicationSpaces.spaces(for: windows[0].key.id) ?? []
-        let fullscreenSpaces = Set(ApplicationSpaces.displays()?.flatMap(\.fullscreenSpaces) ?? [])
-        guard let destination = firstSpaces.first(where: { !fullscreenSpaces.contains($0) }) ?? firstSpaces.first else {
-            place(windows, layout: layout, targetScreen: targetScreen)
+    private func moveToExclusiveDesktopAndPlace(_ windows: [WindowReference],
+                                                layout: WindowArrangementLayout,
+                                                targetScreen: NSScreen,
+                                                generation: Int) {
+        guard arrangementGeneration == generation,
+              let displayID = displayIdentifier(for: targetScreen),
+              let display = ApplicationSpaces.displays()?.first(where: { $0.id == displayID }) else {
+            print("🪟 Couldn't resolve the arrangement's target display")
             return
         }
+        let normalSpaces = display.spaces.filter { !display.fullscreenSpaces.contains($0) }
+        let occupied = occupiedDesktopSpaces()
+        if let destination = WindowArrangementSpacePolicy.emptySpace(
+            normalSpaces: normalSpaces, occupiedSpaces: occupied
+        ) {
+            move(windows, toExclusiveSpace: destination, displayID: displayID,
+                 layout: layout, targetScreen: targetScreen, generation: generation)
+            return
+        }
+
+        print("🪟 No empty desktop is available; creating one for \(layout.name)")
+        MissionControlSpaceCreator.createDesktop(on: targetScreen, displayID: displayID) { [weak self] created in
+            guard let self, self.arrangementGeneration == generation, let created else {
+                if created == nil { print("🪟 Couldn't create an exclusive desktop for \(layout.name)") }
+                return
+            }
+            self.move(windows, toExclusiveSpace: created, displayID: displayID,
+                      layout: layout, targetScreen: targetScreen, generation: generation)
+        }
+    }
+
+    private func move(_ windows: [WindowReference], toExclusiveSpace destination: UInt64,
+                      displayID: String, layout: WindowArrangementLayout,
+                      targetScreen: NSScreen, generation: Int) {
         let group = DispatchGroup()
-        for window in windows.dropFirst() where ApplicationSpaces.spaces(for: window.key.id)?.contains(destination) != true {
+        var allMoved = true
+        for window in windows where ApplicationSpaces.spaces(for: window.key.id)?.contains(destination) != true {
             group.enter()
-            ApplicationSpaces.move(windowID: window.key.id, toSpace: destination) { _ in group.leave() }
+            ApplicationSpaces.move(windowID: window.key.id, toSpace: destination) { success in
+                if !success { allMoved = false }
+                group.leave()
+            }
         }
         group.notify(queue: .main) { [weak self] in
-            self?.place(windows, layout: layout, targetScreen: targetScreen)
+            guard let self, self.arrangementGeneration == generation else { return }
+            guard allMoved else {
+                print("🪟 Couldn't move every selected window to the exclusive desktop")
+                return
+            }
+            ApplicationSpaces.switchToSpace(
+                destination, onDisplay: displayID,
+                isCurrent: { [weak self] in self?.arrangementGeneration == generation }
+            ) { [weak self] switched in
+                guard let self, self.arrangementGeneration == generation else { return }
+                guard switched else {
+                    print("🪟 Couldn't switch to the arrangement's exclusive desktop")
+                    return
+                }
+                self.place(windows, layout: layout, targetScreen: targetScreen)
+            }
         }
+    }
+
+    /// A desktop is occupied by any non-minimized standard window or dialog.
+    /// Hidden applications still count; a truly minimized window does not.
+    private func occupiedDesktopSpaces() -> Set<UInt64> {
+        var snapshots: [WindowArrangementSpacePolicy.Window] = []
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        for app in NSWorkspace.shared.runningApplications
+            where app.processIdentifier != ownPID && app.activationPolicy == .regular {
+            let application = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(application, 0.25)
+            var windows = attribute(application, kAXWindowsAttribute) as? [AXUIElement] ?? []
+            for name in [kAXMainWindowAttribute, kAXFocusedWindowAttribute] {
+                guard let raw = attribute(application, name),
+                      CFGetTypeID(raw) == AXUIElementGetTypeID() else { continue }
+                let window = raw as! AXUIElement
+                if !windows.contains(where: { CFEqual($0, window) }) { windows.append(window) }
+            }
+            for window in windows {
+                AXUIElementSetMessagingTimeout(window, 0.25)
+                let subrole = attribute(window, kAXSubroleAttribute) as? String
+                guard subrole == kAXStandardWindowSubrole || subrole == kAXDialogSubrole,
+                      let id = ApplicationSpaces.windowID(of: window) else { continue }
+                snapshots.append(.init(
+                    spaces: Set(ApplicationSpaces.spaces(for: id) ?? []),
+                    isMinimized: (attribute(window, kAXMinimizedAttribute) as? Bool) == true
+                ))
+            }
+        }
+        return WindowArrangementSpacePolicy.occupiedSpaces(windows: snapshots)
+    }
+
+    private func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+    }
+
+    private func displayIdentifier(for screen: NSScreen) -> String? {
+        guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
+              let uuid = CGDisplayCreateUUIDFromDisplayID(number.uint32Value)?.takeRetainedValue() else {
+            return nil
+        }
+        return CFUUIDCreateString(nil, uuid) as String
     }
 
     private func place(_ windows: [WindowReference], layout: WindowArrangementLayout, targetScreen: NSScreen) {

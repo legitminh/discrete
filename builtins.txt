@@ -122,17 +122,27 @@ horizontal split
                chosen". while discrete is inactive, Enter adds the focused
                window without consuming the key; all other input works normally.
                while discrete is active, its blocking keyboard capture prevents
-               the selection session from observing Enter. after enough distinct
-               windows are chosen, fullscreen windows leave fullscreen, the
-               windows are gathered onto the first window's normal Space, and
-               the requested geometry is applied to that monitor's visible frame.
+               the selection session from observing Enter. every arrangement is
+               exclusive: after selection, choose the first normal desktop on
+               the target monitor with no non-minimized standard window or
+               dialog. minimized windows do not make a desktop occupied. if no
+               empty desktop exists, briefly open Mission Control and press its
+               Accessibility add-desktop control, then verify the new normal
+               Space appeared. fullscreen windows leave fullscreen, every chosen
+               window moves to that empty/new desktop, Discrete switches there,
+               and the requested geometry is applied to the monitor's visible
+               frame. this prevents arrangements created at different times from
+               overlapping and making their window groups indistinguishable.
     code:      discrete/Builtins/WindowArrangementLayout.swift
+               discrete/Builtins/WindowArrangementSpacePolicy.swift
                discrete/Builtins/WindowArrangementController.swift
+               discrete/Builtins/MissionControlSpaceCreator.swift
                discrete/AppCoordinator.swift
     checks:    tests/WindowArrangementLayoutTests.swift covers exact geometry and
-               assignment order. tests/window-arrangements-manual.txt covers
-               focus history, picker previews, fullscreen selection, and the
-               Discrete-active Enter boundary.
+               assignment order. tests/WindowArrangementSpacePolicyTests.swift
+               covers empty-desktop selection. tests/window-arrangements-manual.txt
+               covers focus history, exclusive desktop reuse/creation, picker
+               previews, fullscreen selection, and the Discrete-active boundary.
 
 browser functions/                     (folder)
 
