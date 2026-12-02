@@ -113,6 +113,17 @@ import CoreGraphics
                    "The window browser stays active for selection and takes no arguments")
         }
         do {
+            for layout in WindowArrangementLayout.allCases {
+                let builtin = BuiltinToolkit.function(id: "window-arrangement-\(layout.rawValue)")!
+                expect(builtin.name == layout.name && !builtin.staysActive && builtin.argumentPrompts.isEmpty,
+                       "Every window arrangement needs a stable, argument-free exiting builtin")
+                guard case .arrangeWindows(let storedLayout) = builtin.behavior else {
+                    fatalError("Arrangement builtin must retain its layout")
+                }
+                expect(storedLayout == layout, "Arrangement builtin must retain its layout")
+            }
+        }
+        do {
             let builtin = BuiltinToolkit.function(id: "open-website")!
             expect(builtin.name == "new tab of webpage", "Renaming must preserve the existing website builtin ID")
             let original = "[\"https://example.com/legacy\"]"

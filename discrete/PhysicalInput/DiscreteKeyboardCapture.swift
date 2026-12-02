@@ -60,6 +60,8 @@ final class DiscreteKeyboardCapture {
 
     var onTap: ((CGKeyCode) -> Void)?
     var onTyped: ((NSEvent) -> Void)?
+    /// A non-consuming key-down observed during ordinary computer use.
+    var onInactiveKeyDown: ((CGKeyCode) -> Void)?
 
     init(settings: UserSettings, postDeferredEvent: @escaping (CGEvent) -> Void = { $0.post(tap: .cgSessionEventTap) }) {
         self.settings = settings
@@ -246,7 +248,12 @@ final class DiscreteKeyboardCapture {
             }
             return belongsToActivation ? nil : Unmanaged.passUnretained(event)
         }
-        guard isCapturing else { return Unmanaged.passUnretained(event) }
+        guard isCapturing else {
+            if isNewDown {
+                DispatchQueue.main.async { [weak self] in self?.onInactiveKeyDown?(key.keyCode) }
+            }
+            return Unmanaged.passUnretained(event)
+        }
 
         // Route in order on main, outside the event tap. A previous key can
         // change modes (Return before a digit, or Escape before typing).

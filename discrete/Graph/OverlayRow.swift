@@ -10,6 +10,8 @@ struct OverlayRow: Identifiable {
     /// A binding whose key isn't on any connected keyboard right now.
     var isUnavailable = false
     var isTextField = false
+    /// A miniature screen diagram shown before choosing an arrangement builtin.
+    var arrangementPreview: WindowArrangementLayout?
 }
 
 struct OverlayContent {
@@ -33,6 +35,7 @@ enum OverlayRowBuilder {
         let label: String
         /// A function whose builtin this version no longer ships.
         var isTargetMissing = false
+        var arrangementPreview: WindowArrangementLayout?
     }
 
     private static let unavailableNote = "(key not connected)"
@@ -165,7 +168,16 @@ enum OverlayRowBuilder {
 
         case .selectingBuiltin(let request):
             let slots = KeyList.builtinFolderSlots(for: request.folder)
-            var keyed = slots.entries.map { KeyedRow(keyCode: $0.key, label: $0.value.name) }
+            var keyed = slots.entries.map { key, entry in
+                let preview: WindowArrangementLayout?
+                if case .function(let function) = entry,
+                   case .arrangeWindows(let layout) = function.behavior {
+                    preview = layout
+                } else {
+                    preview = nil
+                }
+                return KeyedRow(keyCode: key, label: entry.name, arrangementPreview: preview)
+            }
             if let system = slots.system {
                 let label = request.folder.parent == nil ? "search builtin functions" : "return to previous folder"
                 keyed.append(KeyedRow(keyCode: system, label: label))
@@ -175,7 +187,15 @@ enum OverlayRowBuilder {
         case .searchingBuiltins(let session):
             let suggestions = session.results.enumerated().map { rank, result in
                 let symbol = suggestionSymbol(rank, draft: session.draft)
-                return OverlayRow(symbol: symbol, label: result.name, detail: result.detail)
+                let preview: WindowArrangementLayout?
+                if case .function(let function) = result.entry,
+                   case .arrangeWindows(let layout) = function.behavior {
+                    preview = layout
+                } else {
+                    preview = nil
+                }
+                return OverlayRow(symbol: symbol, label: result.name, detail: result.detail,
+                                  arrangementPreview: preview)
             }
             return ("search builtin functions", textRows(for: session.draft, symbol: "🔍", cancel: "exit", actions: suggestions))
         }
@@ -194,7 +214,8 @@ enum OverlayRowBuilder {
                     let label = ([row.label] + notes).joined(separator: " ")
                     return OverlayRow(symbol: KeyList.symbol(for: row.keyCode), label: label, isUnavailable: true)
                 }
-                return OverlayRow(symbol: KeyList.symbol(for: row.keyCode), label: row.label)
+                return OverlayRow(symbol: KeyList.symbol(for: row.keyCode), label: row.label,
+                                  arrangementPreview: row.arrangementPreview)
             }
     }
 

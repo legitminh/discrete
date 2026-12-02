@@ -5,7 +5,7 @@ import Foundation
 /// the builtin's name stay independent. Every builtin is listed, with what
 /// it does, in builtins.txt at the repository root.
 final class BuiltinFunction {
-    enum Behavior {
+    enum Behavior: Equatable {
         /// Opens state.search, the same search the root's search action opens.
         case openSearch
         /// Moves the focused window to the next monitor (see `WindowMover`).
@@ -26,6 +26,8 @@ final class BuiltinFunction {
         case activateSketchMode
         /// Turns sketch mode off (see `SketchMode`).
         case deactivateSketchMode
+        /// Places the most recently focused windows into a fixed screen layout.
+        case arrangeWindows(WindowArrangementLayout)
     }
 
     let id: String
@@ -44,7 +46,7 @@ final class BuiltinFunction {
         switch behavior {
         case .openSearch, .windowsBrowser: return true
         case .moveWindowToNextMonitor, .newTabOfWebpage, .openWebpageIfNotPresent, .openApplicationIntelligently, .toggleFullScreen,
-             .toggleSketchMode, .activateSketchMode, .deactivateSketchMode: return false
+             .toggleSketchMode, .activateSketchMode, .deactivateSketchMode, .arrangeWindows: return false
         }
     }
 
@@ -57,7 +59,7 @@ final class BuiltinFunction {
         case .openWebpageIfNotPresent: return ["webpage url", "url prefix to determine what counts as existing"]
         case .openApplicationIntelligently: return ["application name, bundle id, or .app path"]
         case .openSearch, .moveWindowToNextMonitor, .windowsBrowser, .toggleFullScreen,
-             .toggleSketchMode, .activateSketchMode, .deactivateSketchMode: return []
+             .toggleSketchMode, .activateSketchMode, .deactivateSketchMode, .arrangeWindows: return []
         }
     }
 
@@ -119,6 +121,10 @@ enum BuiltinToolkit {
         .function(BuiltinFunction(id: "search", name: "search", behavior: .openSearch)),
         .function(BuiltinFunction(id: "move-window-to-next-monitor", name: "move window to next monitor", behavior: .moveWindowToNextMonitor)),
         .function(BuiltinFunction(id: "windows-browser", name: "windows browser", behavior: .windowsBrowser)),
+        .folder(BuiltinFolder(name: "window arrangements", entries: WindowArrangementLayout.allCases.map { layout in
+            .function(BuiltinFunction(id: "window-arrangement-\(layout.rawValue)", name: layout.name,
+                                      behavior: .arrangeWindows(layout)))
+        })),
         .folder(BuiltinFolder(name: "browser functions", entries: [
             // Preserve the original ID so existing website bindings still run.
             .function(BuiltinFunction(id: "open-website", name: "new tab of webpage", behavior: .newTabOfWebpage)),

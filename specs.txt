@@ -306,6 +306,18 @@ builtin toolkit
                 screenshots are assigned keys from the current key list and arranged left to right, then top to bottom. the grid's column and row count maximizes the total displayed screenshot area while preserving each window's aspect ratio, using algo.fill.image.
                 each key badge is fixed to its tile and remains visible even if the screenshot is transparent or unavailable. tapping a window's assigned key restores it first if it is minimized, focuses that exact window (switching to its desktop if necessary), and exits discrete. esc closes the browser and returns to the state that invoked it. capslock exits discrete as usual.
                 Screen & System Audio Recording permission is required for screenshots; Accessibility permission is required to focus the chosen window.
+            window arrangements (folder)
+                vertical split -- 2 windows, left then right.
+                horizontal split -- 2 windows, top then bottom.
+                4 split -- 4 windows, top-left, top-right, bottom-left, bottom-right.
+                3 split right -- 3 windows: one large division on the right, then equal top-left and bottom-left divisions.
+                3 split left -- 3 windows: one large division on the left, then equal top-right and bottom-right divisions.
+                every arrangement row shows a miniature diagram in state.builtin_select and state.builtin_select.search before the user chooses it. the first/largest division is emphasized.
+                assignment order is division area from largest to smallest, then equal divisions in text-stream order: top-to-bottom, then left-to-right. thus the most recently focused/current window takes the large division in either 3 split layout.
+                when invoked on a normal desktop, take exactly the arrangement's number of most recently focused windows on that desktop, most recent first. windows on other desktops are excluded. if per-window focus history has not observed enough windows since discrete launched, WindowServer front-to-back order completes it.
+                when invoked on a native fullscreen desktop, the current fullscreen window is selection 1. after discrete exits, show "[⏎] to choose next. 1 windows chosen" and keep ordinary computer use active. pressing enter adds the currently focused distinct window, updates the count, and does not consume the enter key. other keys, mouse focus, desktop navigation and later discrete navigation continue normally.
+                an enter handled while discrete is active is never observed by the arrangement selection. for example, after invoking an arrangement on fullscreen B, the user may activate discrete over A and run an enter-bound action; after discrete exits they press enter again to choose A. the arrangement remains ordered B, A.
+                after enough windows are chosen, native fullscreen windows leave fullscreen, all selections are gathered onto the first window's normal desktop and monitor, and the arrangement is applied to the monitor's usable frame. every arrangement exits discrete and needs Accessibility permission.
             browser functions (folder)
                 new tab of webpage -- argument: "webpage url". opens it in a new tab of the default browser, which comes to the front, then exits.
                     Chrome and Safari explicitly create a tab; other default browsers use normal system URL opening.
@@ -349,7 +361,8 @@ state.builtin_select [
         root folder: "search builtin functions" (state.builtin_select.search), then the folder's entries in toolkit order.
         this search replaces regular search while selecting a builtin: here the user must pick a builtin function, so files, apps, states and the user's functions are never suggested.
         any other folder: "return to previous folder", then the folder's entries in toolkit order.
-    so with the current toolkit the root shows: [⌘] search builtin functions, [R⌘] search (the builtin function), [⌥] move window to next monitor, [R⌥] windows browser, [⌃] browser functions, [R⌃] trackpad functions, [⇧] open application intelligently, [R⇧] toggle full-screen, [⎋] cancel, [⇪] exit discrete.
+    so with the current toolkit the root shows: [⌘] search builtin functions, [R⌘] search (the builtin function), [⌥] move window to next monitor, [R⌥] windows browser, [⌃] window arrangements, [R⌃] browser functions, [⇧] trackpad functions, [R⇧] open application intelligently, [⇥] toggle full-screen, [⎋] cancel, [⇪] exit discrete.
+        the window arrangements folder shows: [⌘] return to previous folder, then vertical split, horizontal split, 4 split, 3 split right and 3 split left in order, each with its miniature diagram, followed by [⎋] cancel and [⇪] exit discrete.
         the browser functions folder shows: [⌘] return to previous folder, [R⌘] new tab of webpage, [⌥] open webpage if not present, [⎋] cancel, [⇪] exit discrete.
         and the trackpad functions folder shows: [⌘] return to previous folder, [R⌘] toggle sketch mode, [⌥] activate sketch mode, [R⌥] deactivate sketch mode, [⎋] cancel, [⇪] exit discrete.
     there is no configure action: the toolkit cannot be edited.

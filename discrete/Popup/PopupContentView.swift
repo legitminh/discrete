@@ -56,6 +56,10 @@ struct PopupContentView: View {
                                 .foregroundStyle(.white.opacity(0.45))
                         }
                         Spacer(minLength: 0)
+                        if let preview = row.arrangementPreview {
+                            WindowArrangementPreview(layout: preview)
+                                .frame(width: 38, height: 24)
+                        }
                     }
                     .frame(height: PopupLayout.rowHeight)
                     .opacity(row.isUnavailable ? 0.4 : 1)
@@ -70,6 +74,31 @@ struct PopupContentView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(.white.opacity(0.1))
         )
+    }
+}
+
+private struct WindowArrangementPreview: View {
+    let layout: WindowArrangementLayout
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                RoundedRectangle(cornerRadius: 3)
+                    .stroke(.white.opacity(0.48), lineWidth: 1)
+                ForEach(Array(layout.unitFrames.enumerated()), id: \.offset) { index, frame in
+                    let rect = CGRect(x: frame.minX * geometry.size.width,
+                                      y: (1 - frame.maxY) * geometry.size.height,
+                                      width: frame.width * geometry.size.width,
+                                      height: frame.height * geometry.size.height)
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(index == 0 ? .white.opacity(0.62) : .white.opacity(0.24))
+                        .overlay(RoundedRectangle(cornerRadius: 1.5).stroke(.black.opacity(0.75), lineWidth: 1))
+                        .frame(width: max(1, rect.width - 1), height: max(1, rect.height - 1))
+                        .position(x: rect.midX, y: rect.midY)
+                }
+            }
+        }
+        .accessibilityLabel(layout.name)
     }
 }
 

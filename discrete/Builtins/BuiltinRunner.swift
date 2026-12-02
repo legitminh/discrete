@@ -28,6 +28,10 @@ enum BuiltinRunner {
             SketchMode.shared.activate()
         case .deactivateSketchMode:
             SketchMode.shared.deactivate()
+        case .arrangeWindows:
+            // Coordinator-owned because fullscreen selection continues after
+            // Discrete exits and shares its inactive keyboard observer.
+            return
         }
     }
 }

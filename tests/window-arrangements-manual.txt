@@ -1,0 +1,26 @@
+WINDOW ARRANGEMENTS — CHECKS
+
+Automated geometry:
+    swiftc -swift-version 5 -module-cache-path /tmp/discrete-swift-cache discrete/Builtins/WindowArrangementLayout.swift tests/WindowArrangementLayoutTests.swift -o /tmp/discrete-window-arrangement-tests
+    /tmp/discrete-window-arrangement-tests
+
+Live normal-Space checks:
+1. Focus four windows on one Space in a known order, ending on A. Run each
+   arrangement. A occupies the first slot; the remaining windows follow focus
+   recency. Equal slots read top-to-bottom, then left-to-right. The asymmetric
+   layouts put A in the large left/right slot named by the function.
+2. Put a more-recent window on another Space. It must not be pulled into a
+   normal-Space arrangement.
+3. In the builtin picker and builtin search, verify every arrangement row has
+   a miniature diagram and the first/largest division is brighter.
+
+Live fullscreen selection checks:
+1. Start on fullscreen B and run vertical split. The inactive prompt reads
+   "[⏎] to choose next. 1 windows chosen".
+2. Focus A normally and press Enter. B and A leave/gather onto one normal Space
+   and become left/right, in that order. Enter still reaches the focused app.
+3. Repeat, but use CapsLock to enter Discrete on A and invoke an Enter-bound
+   Discrete action. That Enter must not choose A. After Discrete exits, press
+   Enter once more; it chooses A and finishes the arrangement.
+4. While selection is pending, use ordinary keys, mouse focus, Spaces, and
+   Discrete navigation. They continue to work.

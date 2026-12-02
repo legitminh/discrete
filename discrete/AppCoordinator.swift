@@ -18,6 +18,7 @@ final class AppCoordinator {
     private let graphStore: DiscreteGraphStore
     private let popup = PopupWindowController()
     private let windowBrowser = WindowBrowserController()
+    private let windowArrangements = WindowArrangementController()
     private let filePicker = FilePicker()
 
     private var isDiscreteActive = false
@@ -55,6 +56,9 @@ final class AppCoordinator {
         keyboardCapture.onTyped = { [weak self] key in
             self?.popup.handleKeyDown(key)
         }
+        keyboardCapture.onInactiveKeyDown = { [weak self] keyCode in
+            self?.windowArrangements.handleInactiveKeyDown(keyCode)
+        }
         popup.onTextChanged = { [weak self] text, draftID in
             self?.graphStore.updateText(text, draftID: draftID)
         }
@@ -71,6 +75,8 @@ final class AppCoordinator {
             guard let self else { return }
             if builtin.behavior == .windowsBrowser {
                 self.openWindowBrowser()
+            } else if case .arrangeWindows(let layout) = builtin.behavior {
+                self.windowArrangements.run(layout)
             } else {
                 BuiltinRunner.run(builtin, argument: argument)
             }
@@ -106,6 +112,16 @@ final class AppCoordinator {
         windowBrowser.onSelect = { [weak self] selection in
             self?.selectWindow(selection)
         }
+
+        windowArrangements.isDiscreteActive = { [weak self] in self?.isDiscreteActive == true }
+        windowArrangements.onPromptChanged = { [weak self] prompt in
+            guard let self, !self.isDiscreteActive else { return }
+            if let prompt {
+                self.showArrangementPrompt(prompt)
+            } else {
+                self.popup.hide()
+            }
+        }
     }
 
     func start() {
@@ -118,6 +134,7 @@ final class AppCoordinator {
             .removeDuplicates()
             .sink { CapsLockDelay.apply(threshold: $0) }
         keyboardCapture.observe()
+        windowArrangements.startObserving()
         clickListener.start()
     }
 
@@ -159,7 +176,11 @@ final class AppCoordinator {
         filePicker.cancel()
         windowBrowser.hide()
         keyboardCapture.stop()
-        popup.hide()
+        if let prompt = windowArrangements.prompt {
+            showArrangementPrompt(prompt)
+        } else {
+            popup.hide()
+        }
     }
 
     /// state.text_string and the searches read keys like a text field; everything else
@@ -183,6 +204,18 @@ final class AppCoordinator {
     private func renderOverlay() {
         guard isDiscreteActive, !isWindowBrowserActive else { return }
         let content = OverlayRowBuilder.build(for: graphStore.currentState, mode: graphStore.mode)
+        popup.show(content, settings: settings)
+    }
+
+    private func showArrangementPrompt(_ prompt: WindowArrangementController.Prompt) {
+        let content = OverlayContent(
+            title: "window arrangement",
+            context: nil,
+            rows: [OverlayRow(
+                symbol: KeyList.symbol(for: KeyCode.enter),
+                label: "to choose next. \(prompt.chosenCount) windows chosen"
+            )]
+        )
         popup.show(content, settings: settings)
     }
 

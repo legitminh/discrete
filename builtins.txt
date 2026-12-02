@@ -15,6 +15,12 @@ builtin functions/                     (root folder)
     search
     move window to next monitor
     windows browser
+    window arrangements/
+        vertical split
+        horizontal split
+        4 split
+        3 split right
+        3 split left
     browser functions/
         new tab of webpage
         open webpage if not present
@@ -74,6 +80,59 @@ windows browser
                tests/WindowBrowserWindowPolicyTests.swift covers eligibility;
                tests/windows-browser-manual.txt covers live capture, selection,
                cancel, Space switching, and permission behavior.
+
+window arrangements/                  (folder)
+
+vertical split
+    id:        window-arrangement-verticalSplit
+    windows:   2
+    shape:     equal left, right
+
+horizontal split
+    id:        window-arrangement-horizontalSplit
+    windows:   2
+    shape:     equal top, bottom
+
+4 split
+    id:        window-arrangement-fourSplit
+    windows:   4
+    shape:     equal top-left, top-right, bottom-left, bottom-right
+
+3 split right
+    id:        window-arrangement-threeSplitRight
+    windows:   3
+    shape:     large right, then top-left and bottom-left
+
+3 split left
+    id:        window-arrangement-threeSplitLeft
+    windows:   3
+    shape:     large left, then top-right and bottom-right
+
+    shared:    each function has no argument and exits discrete. its chooser row
+               (including builtin search) shows a miniature diagram before the
+               function is selected; the first/largest division is emphasized.
+               on a normal Space, windows on that Space are assigned by actual
+               focus recency, most recent first. WindowServer front-to-back order
+               fills history not yet seen since launch. divisions are assigned
+               largest first, then equal divisions top-to-bottom and left-to-right.
+               the current window is therefore the large division in either
+               3 split layout.
+               when the current window is native fullscreen, it is selection 1
+               and an all-Spaces prompt shows "[⏎] to choose next. N windows
+               chosen". while discrete is inactive, Enter adds the focused
+               window without consuming the key; all other input works normally.
+               while discrete is active, its blocking keyboard capture prevents
+               the selection session from observing Enter. after enough distinct
+               windows are chosen, fullscreen windows leave fullscreen, the
+               windows are gathered onto the first window's normal Space, and
+               the requested geometry is applied to that monitor's visible frame.
+    code:      discrete/Builtins/WindowArrangementLayout.swift
+               discrete/Builtins/WindowArrangementController.swift
+               discrete/AppCoordinator.swift
+    checks:    tests/WindowArrangementLayoutTests.swift covers exact geometry and
+               assignment order. tests/window-arrangements-manual.txt covers
+               focus history, picker previews, fullscreen selection, and the
+               Discrete-active Enter boundary.
 
 browser functions/                     (folder)
 
