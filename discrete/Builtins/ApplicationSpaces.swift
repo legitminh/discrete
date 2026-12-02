@@ -31,6 +31,7 @@ enum ApplicationSpaces {
     private typealias CopyDisplays = @convention(c) (Int32) -> Unmanaged<CFArray>?
     private typealias CopyWindowSpaces = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
     private typealias GetWindowID = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> Int32
+    private typealias CreateAXElement = @convention(c) (CFData) -> Unmanaged<AXUIElement>?
     private typealias GetProcessSerialNumber = @convention(c) (pid_t, UnsafeMutableRawPointer) -> Int32
     private typealias SetFrontProcess = @convention(c) (UnsafeMutableRawPointer, CGWindowID, UInt32) -> Int32
     private typealias PostProcessEvent = @convention(c) (UnsafeMutableRawPointer, UnsafeMutablePointer<UInt8>) -> Int32
@@ -42,9 +43,11 @@ enum ApplicationSpaces {
     private static let copyDisplays: CopyDisplays? = symbol(["SLSCopyManagedDisplaySpaces", "CGSCopyManagedDisplaySpaces"], from: skyLight)
     private static let copyWindowSpaces: CopyWindowSpaces? = symbol(["SLSCopySpacesForWindows", "CGSCopySpacesForWindows"], from: skyLight)
     private static let getWindowID: GetWindowID? = symbol(["_AXUIElementGetWindow"], from: accessibility)
+    private static let createAXElement: CreateAXElement? = symbol(["_AXUIElementCreateWithRemoteToken"], from: accessibility)
     private static let getProcessSerialNumber: GetProcessSerialNumber? = symbol(["GetProcessForPID"], from: accessibility)
     private static let setFrontProcess: SetFrontProcess? = symbol(["_SLPSSetFrontProcessWithOptions"], from: skyLight)
     private static let postProcessEvent: PostProcessEvent? = symbol(["SLPSPostEventRecordTo"], from: skyLight)
+    private static var recoveredAccessibilityWindows: [pid_t: [CGWindowID: AXUIElement]] = [:]
 
     static func displays() -> [Display]? {
         guard let raw = rawDisplays() else { return nil }
@@ -78,6 +81,58 @@ enum ApplicationSpaces {
         guard let getWindowID else { return nil }
         var id: CGWindowID = 0
         return getWindowID(window, &id) == AXError.success.rawValue && id != 0 ? id : nil
+    }
+
+    /// Some apps publish only their current-Space windows through AXWindows.
+    /// Resolve known WindowServer IDs back to live AX window roots so inactive
+    /// normal windows can still participate in focused-app cycling. The scan is
+    /// bounded and cached; a CG surface is admitted only after AX confirms its
+    /// standard-window or dialog subrole.
+    static func recoverAccessibilityWindows(pid: pid_t, matching candidates: Set<CGWindowID>) -> [CGWindowID: AXUIElement] {
+        guard !candidates.isEmpty, let createAXElement else { return [:] }
+        recoveredAccessibilityWindows = recoveredAccessibilityWindows.filter {
+            NSRunningApplication(processIdentifier: $0.key) != nil
+        }
+        var result: [CGWindowID: AXUIElement] = [:]
+        for (id, element) in recoveredAccessibilityWindows[pid] ?? [:]
+            where candidates.contains(id) && isActivationWindow(element, id: id) {
+            result[id] = element
+        }
+        var remaining = candidates.subtracting(result.keys)
+        guard !remaining.isEmpty,
+              let token = CFDataCreateMutable(kCFAllocatorDefault, 20) else { return result }
+        CFDataSetLength(token, 20)
+        guard let bytes = CFDataGetMutableBytePtr(token) else { return result }
+        memset(bytes, 0, 20)
+        var pidField = pid
+        memcpy(bytes, &pidField, 4)
+        var magic = Int32(0x636f636f) // "coco"
+        memcpy(bytes.advanced(by: 8), &magic, 4)
+
+        let deadline = ProcessInfo.processInfo.systemUptime + 0.25
+        var elementID: UInt64 = 0
+        while !remaining.isEmpty {
+            if elementID.isMultiple(of: 64), ProcessInfo.processInfo.systemUptime >= deadline { break }
+            memcpy(bytes.advanced(by: 12), &elementID, 8)
+            if let element = createAXElement(token)?.takeRetainedValue(),
+               let id = windowID(of: element), remaining.contains(id),
+               isActivationWindow(element, id: id) {
+                result[id] = element
+                remaining.remove(id)
+            }
+            elementID += 1
+        }
+        recoveredAccessibilityWindows[pid, default: [:]].merge(result) { _, recovered in recovered }
+        return result
+    }
+
+    private static func isActivationWindow(_ element: AXUIElement, id: CGWindowID) -> Bool {
+        guard windowID(of: element) == id else { return false }
+        AXUIElementSetMessagingTimeout(element, 0.05)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &value) == .success,
+              let subrole = value as? String else { return false }
+        return subrole == kAXStandardWindowSubrole || subrole == kAXDialogSubrole
     }
 
     /// Targets one window rather than letting application activation choose its

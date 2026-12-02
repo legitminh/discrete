@@ -269,6 +269,10 @@ open application intelligently
                Space on its existing monitor; activation never exits/re-enters
                fullscreen. fullscreen detection also uses Space membership when
                an app omits its inactive windows from Accessibility.
+               when the focused app omits inactive normal windows from its
+               Accessibility list, their WindowServer ids are resolved back to
+               live standard/dialog Accessibility elements with a bounded,
+               cached scan before cycling.
                with one monitor and no local window, focus the first existing
                window on its desktop. with no windows, launch/reopen A and
                place its first window on the pointer's monitor and desktop.

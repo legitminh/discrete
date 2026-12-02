@@ -37,4 +37,22 @@ struct ApplicationWindowSnapshot {
         }
         return accessibilityDocuments.union(fullscreen)
     }
+
+    /// WindowServer supplies the IDs and Space membership missing from an
+    /// app's AXWindows list. These remain only possible candidates until a
+    /// remote Accessibility element confirms the window role.
+    func inactiveNormalCandidateIDs(pid: pid_t, fullscreenSpaces: Set<UInt64>,
+                                    spacesForWindow: (CGWindowID) -> [UInt64]?) -> Set<CGWindowID> {
+        Set(records.compactMap { record -> CGWindowID? in
+            guard (record[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
+                  (record[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+                  let id = (record[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
+                  let raw = record[kCGWindowBounds as String] as? [String: Any],
+                  let frame = CGRect(dictionaryRepresentation: raw as CFDictionary),
+                  frame.width > 100, frame.height > 100,
+                  let spaces = spacesForWindow(id), !spaces.isEmpty,
+                  fullscreenSpaces.isDisjoint(with: spaces) else { return nil }
+            return id
+        })
+    }
 }

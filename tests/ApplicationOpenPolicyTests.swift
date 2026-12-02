@@ -54,6 +54,18 @@ struct ApplicationOpenPolicyTests {
         assert(!snapshot.onScreenIDs.contains(200), "An inactive-Space window must stay undisplayed")
         assert(ApplicationWindowSnapshot(allWindows: records, onScreenWindows: nil) == nil,
                "Failed metadata queries must fall back, not report every app window as hidden")
+        let recoveryRecords: [[String: Any]] = [
+            [kCGWindowNumber as String: NSNumber(value: 300), kCGWindowOwnerPID as String: NSNumber(value: 42),
+             kCGWindowLayer as String: NSNumber(value: 0), kCGWindowBounds as String: ["X": 0, "Y": 0, "Width": 900, "Height": 700]],
+            [kCGWindowNumber as String: NSNumber(value: 301), kCGWindowOwnerPID as String: NSNumber(value: 42),
+             kCGWindowLayer as String: NSNumber(value: 0), kCGWindowBounds as String: ["X": 0, "Y": 0, "Width": 900, "Height": 700]],
+            [kCGWindowNumber as String: NSNumber(value: 302), kCGWindowOwnerPID as String: NSNumber(value: 42),
+             kCGWindowLayer as String: NSNumber(value: 0), kCGWindowBounds as String: ["X": 0, "Y": 0, "Width": 80, "Height": 80]]
+        ]
+        let recoverySnapshot = ApplicationWindowSnapshot(allWindows: recoveryRecords, onScreenWindows: [])!
+        let memberships: [UInt32: [UInt64]] = [300: [90], 301: [40], 302: [90]]
+        assert(recoverySnapshot.inactiveNormalCandidateIDs(pid: 42, fullscreenSpaces: [40]) { memberships[$0] } == [300],
+               "Only substantial normal-Space surfaces should enter remote Accessibility recovery")
         let sharedDesktop = [window(100, 40, shown: true), window(200, 40, shown: true)]
         assert(ApplicationOpenPolicy.choose(windows: sharedDesktop, display: "left", currentSpace: 40,
                                             orderedSpaces: spaces, monitorCount: 1, focusedWindowID: 100) == .focus(200),
@@ -128,6 +140,6 @@ struct ApplicationOpenPolicyTests {
         assert(choose(mailWindows.filter { realNormalWindow.contains($0.id) }, current: 680, monitors: 2,
                       ordered: [3, 770, 680, 22]) == .bring(26640),
                "Confirmed normal windows retain the existing summon policy")
-        print("Application opening policy and window metadata: 35 scenarios passed")
+        print("Application opening policy and window metadata: 36 scenarios passed")
     }
 }

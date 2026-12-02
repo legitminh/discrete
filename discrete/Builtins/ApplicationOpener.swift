@@ -143,6 +143,15 @@ enum ApplicationOpener {
                 if let id = ApplicationSpaces.windowID(of: element) { elements[id] = element }
             }
             let records = snapshot.records.filter { ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == app.processIdentifier }
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier {
+                let candidates = snapshot.inactiveNormalCandidateIDs(
+                    pid: app.processIdentifier, fullscreenSpaces: fullscreenSpaces,
+                    spacesForWindow: { ApplicationSpaces.spaces(for: $0) }
+                ).subtracting(elements.keys)
+                elements.merge(ApplicationSpaces.recoverAccessibilityWindows(
+                    pid: app.processIdentifier, matching: candidates
+                )) { published, _ in published }
+            }
             let ids = snapshot.activationWindowIDs(pid: app.processIdentifier, accessibilityDocuments: Set(elements.keys),
                                                    fullscreenWindowIDs: fullscreenWindowIDs)
             if ids.isEmpty, records.contains(where: { record in
