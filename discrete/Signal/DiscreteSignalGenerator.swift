@@ -15,6 +15,10 @@ final class DiscreteSignalGenerator {
         self.settings = settings
     }
 
+    func reset() {
+        pressStartedAt = nil
+    }
+
     func ingest(_ event: PhysicalKeyEvent) {
         switch event.phase {
         case .down:

@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import IOKit.hid
@@ -17,15 +18,53 @@ final class PhysicalKeyMonitor {
     private let usagePage: Int
     private let usage: Int
     private var manager: IOHIDManager?
+    private var wakeObserver: NSObjectProtocol?
+    private var pendingRecovery: DispatchWorkItem?
+    private var isRunning = false
+    private var isClosingManager = false
 
     var onEvent: ((PhysicalKeyEvent) -> Void)?
+    /// A transport rebuild invalidates any unmatched key-down held by the
+    /// signal layer and any activation buffer armed by it.
+    var onReset: (() -> Void)?
 
     init(usagePage: Int, usage: Int) {
         self.usagePage = usagePage
         self.usage = usage
     }
 
+    deinit {
+        stop()
+    }
+
     func start() {
+        guard !isRunning else { return }
+        isRunning = true
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            // Let the HID stack finish restoring devices before reopening.
+            self?.scheduleRecovery(reason: "system wake", after: 0.5)
+        }
+        openManager()
+    }
+
+    func stop() {
+        guard isRunning else { return }
+        isRunning = false
+        pendingRecovery?.cancel()
+        pendingRecovery = nil
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+            self.wakeObserver = nil
+        }
+        closeManager()
+    }
+
+    private func openManager() {
+        guard isRunning, manager == nil else { return }
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
         self.manager = manager
 
@@ -40,21 +79,67 @@ final class PhysicalKeyMonitor {
             Unmanaged<PhysicalKeyMonitor>.fromOpaque(context).takeUnretainedValue().handle(value)
         }, Unmanaged.passUnretained(self).toOpaque())
 
-        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetCurrent(), CFRunLoopMode.commonModes.rawValue)
+        IOHIDManagerRegisterDeviceMatchingCallback(manager, { context, _, _, device in
+            guard let context else { return }
+            Unmanaged<PhysicalKeyMonitor>.fromOpaque(context).takeUnretainedValue().deviceMatched(device)
+        }, Unmanaged.passUnretained(self).toOpaque())
+
+        IOHIDManagerRegisterDeviceRemovalCallback(manager, { context, _, _, device in
+            guard let context else { return }
+            Unmanaged<PhysicalKeyMonitor>.fromOpaque(context).takeUnretainedValue().deviceRemoved(device)
+        }, Unmanaged.passUnretained(self).toOpaque())
+
+        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
 
         let status = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         if status == kIOReturnSuccess {
             print("✅ Physical key monitor listening for HID usage page \(usagePage) usage \(usage)")
         } else {
             print("❌ Failed to open HID manager (status \(status)) — check System Settings > Privacy & Security > Input Monitoring")
+            closeManager()
         }
     }
 
-    func stop() {
+    private func closeManager() {
         guard let manager else { return }
+        isClosingManager = true
+        IOHIDManagerRegisterInputValueCallback(manager, nil, nil)
+        IOHIDManagerRegisterDeviceMatchingCallback(manager, nil, nil)
+        IOHIDManagerRegisterDeviceRemovalCallback(manager, nil, nil)
         IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
-        IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetCurrent(), CFRunLoopMode.commonModes.rawValue)
+        IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
         self.manager = nil
+        isClosingManager = false
+    }
+
+    private func deviceMatched(_ device: IOHIDDevice) {
+        let name = IOHIDDeviceGetProperty(device, kIOHIDProductKey as CFString) as? String ?? "keyboard"
+        print("⌨️ Physical key monitor attached to \(name)")
+    }
+
+    private func deviceRemoved(_ device: IOHIDDevice) {
+        guard !isClosingManager else { return }
+        let name = IOHIDDeviceGetProperty(device, kIOHIDProductKey as CFString) as? String ?? "keyboard"
+        scheduleRecovery(reason: "\(name) disconnected", after: 0.25)
+    }
+
+    private func scheduleRecovery(reason: String, after delay: TimeInterval) {
+        guard isRunning else { return }
+        if !Thread.isMainThread {
+            DispatchQueue.main.async { [weak self] in self?.scheduleRecovery(reason: reason, after: delay) }
+            return
+        }
+        pendingRecovery?.cancel()
+        let recovery = DispatchWorkItem { [weak self] in
+            guard let self, self.isRunning else { return }
+            self.pendingRecovery = nil
+            print("♻️ Rebuilding physical key monitor after \(reason)")
+            self.onReset?()
+            self.closeManager()
+            self.openManager()
+        }
+        pendingRecovery = recovery
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: recovery)
     }
 
     private func handle(_ value: IOHIDValue) {

@@ -28,6 +28,10 @@ final class CapsLockClickListener {
             }
             self?.signalGenerator.ingest(event)
         }
+        physicalInput.onReset = { [weak self] in
+            self?.signalGenerator.reset()
+            self?.onHold?()
+        }
         signalGenerator.onSignal = { [weak self] signal in
             guard signal == .tap else { self?.onHold?(); return }
             print("🖱️ Caps Lock click detected — notifying listener")

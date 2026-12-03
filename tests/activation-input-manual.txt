@@ -26,3 +26,6 @@ Live checks after restarting discrete:
 8. Turn Caps Lock on with a hold, then tap Caps Lock. Caps Lock turns off and
    Discrete stays inactive. A key pressed during that tap is not replayed into
    Discrete; normal typing resumes in the foreground app.
+9. Put the Mac to sleep, wake it, then tap Caps Lock. Discrete opens without
+   being relaunched. Disconnect and reconnect an external keyboard and repeat;
+   an interrupted Caps Lock press must not activate after either recovery.
