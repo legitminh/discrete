@@ -25,12 +25,20 @@ enum AppCatalog {
         return apps
     }
 
+    /// The name without a trailing ".app". Other dots belong to the name
+    /// (zoom.us, "Example 2.5"), so deletingPathExtension can't be used on a
+    /// name that may already have lost its extension.
+    static func baseName(_ name: String) -> String {
+        name.lowercased().hasSuffix(".app") ? String(name.dropLast(4)) : name
+    }
+
     private static func contents(of folder: URL) -> [URL] {
-        (try? FileManager.default.contentsOfDirectory(
+        // Safari's entry is a system link with the hidden flag set, so
+        // .skipsHiddenFiles would leave it out. Skip only dot-names.
+        ((try? FileManager.default.contentsOfDirectory(
             at: folder,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        )) ?? []
+            includingPropertiesForKeys: [.isDirectoryKey]
+        )) ?? []).filter { !$0.lastPathComponent.hasPrefix(".") }
     }
 
     private static func isDirectory(_ url: URL) -> Bool {

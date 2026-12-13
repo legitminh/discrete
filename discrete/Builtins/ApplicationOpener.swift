@@ -100,7 +100,7 @@ enum ApplicationOpener {
             return url.pathExtension.lowercased() == "app" && FileManager.default.fileExists(atPath: path) ? url : nil
         }
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: name) { return url }
-        let match = (name as NSString).deletingPathExtension
+        let match = AppCatalog.baseName(name)
         return AppCatalog.apps().sorted { $0.path < $1.path }.first {
             $0.deletingPathExtension().lastPathComponent.caseInsensitiveCompare(match) == .orderedSame
         }
@@ -396,9 +396,16 @@ enum ApplicationOpener {
     private static func focusedWindowID(of apps: [NSRunningApplication]) -> CGWindowID? {
         guard let frontmost = NSWorkspace.shared.frontmostApplication,
               apps.contains(where: { $0.processIdentifier == frontmost.processIdentifier }),
-              let value = attribute(AXUIElementCreateApplication(frontmost.processIdentifier), kAXFocusedWindowAttribute),
+              let value = focusedWindow(of: frontmost),
               CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
         return ApplicationSpaces.windowID(of: value as! AXUIElement)
+    }
+
+    private static func focusedWindow(of app: NSRunningApplication) -> CFTypeRef? {
+        let application = AXUIElementCreateApplication(app.processIdentifier)
+        // The default is several seconds, on the thread the keyboard tap uses.
+        AXUIElementSetMessagingTimeout(application, 0.3)
+        return attribute(application, kAXFocusedWindowAttribute)
     }
 
     private static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
