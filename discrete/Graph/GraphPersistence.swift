@@ -45,14 +45,14 @@ private struct StoredGraph: Codable {
 /// Saves/loads the discrete graph as JSON in Application Support so it
 /// survives relaunches. Local file only, no sync.
 enum GraphPersistence {
-    private static var fileURL: URL {
+    static var fileURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("discrete", isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base.appendingPathComponent("graph.json")
     }
 
-    static func save(root: DiscreteState) {
+    static func save(root: DiscreteState, to fileURL: URL = fileURL) {
         var states: [String: StoredState] = [:]
 
         func visit(_ state: DiscreteState) {
@@ -87,12 +87,34 @@ enum GraphPersistence {
         }
     }
 
-    static func load() -> DiscreteState? {
-        guard let data = try? Data(contentsOf: fileURL),
-              let graph = try? JSONDecoder().decode(StoredGraph.self, from: data) else {
-            return nil
+    /// nil means there is no graph to use, and the caller starts (and saves)
+    /// a fresh one. A file that exists but can't be read is moved aside first,
+    /// so that save never overwrites the only copy of the user's graph.
+    static func load(from fileURL: URL = fileURL) -> DiscreteState? {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
+        do {
+            let graph = try JSONDecoder().decode(StoredGraph.self, from: Data(contentsOf: fileURL))
+            if let root = buildRoot(of: graph) { return root }
+            print("❌ The saved graph has no usable root state")
+        } catch {
+            print("❌ Failed to read the saved graph: \(error)")
         }
+        setAside(fileURL)
+        return nil
+    }
 
+    private static func setAside(_ fileURL: URL) {
+        let name = "graph.unreadable-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(8)).json"
+        let backup = fileURL.deletingLastPathComponent().appendingPathComponent(name)
+        do {
+            try FileManager.default.moveItem(at: fileURL, to: backup)
+            print("💾 Kept the unreadable graph at \(backup.path)")
+        } catch {
+            print("❌ Failed to set the unreadable graph aside: \(error)")
+        }
+    }
+
+    private static func buildRoot(of graph: StoredGraph) -> DiscreteState? {
         var built: [String: DiscreteState] = [:]
 
         func build(_ id: String, parent: DiscreteState?) -> DiscreteState? {
