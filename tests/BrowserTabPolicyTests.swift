@@ -57,6 +57,12 @@ import Foundation
                "A localhost prefix must default to HTTP and preserve its port")
         expect(BrowserTabPolicy.normalized("192.168.1.1:8080/Projects/") == "http://192.168.1.1:8080/Projects/",
                "An IP prefix must default to HTTP")
+        expect(WebsiteOpener.url(from: "example.com/login?next=https://example.com/home")?.absoluteString
+                == "https://example.com/login?next=https://example.com/home",
+               "A URL inside the query must not pass for the address's own scheme")
+        expect(WebsiteOpener.url(from: "localhost:3000/?to=http://a.test")?.absoluteString == "http://localhost:3000/?to=http://a.test",
+               "A local address with a URL in its query must still default to HTTP")
+        expect(WebsiteOpener.url(from: "HTTP://example.com")?.host == "example.com", "An explicit scheme must be kept")
         let exact = window("1", order: 1, active: 1, urls: [(1, "HTTPS://EXAMPLE.COM/Projects/")])
         expect(BrowserTabPolicy.choose(windows: [exact], prefix: "example.com/Projects/", browserIsFrontmost: false) == selected("1", 1),
                "An exactly equal URL after normalization must match")
