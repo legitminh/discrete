@@ -167,10 +167,14 @@ enum WindowMover {
 
     private static func focusedWindow(of app: NSRunningApplication) -> AXUIElement? {
         let element = AXUIElementCreateApplication(app.processIdentifier)
+        // The default is several seconds, on the thread the keyboard tap uses.
+        AXUIElementSetMessagingTimeout(element, 0.3)
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXFocusedWindowAttribute as CFString, &value) == .success,
               let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
+        let window = value as! AXUIElement
+        AXUIElementSetMessagingTimeout(window, 0.3)
+        return window
     }
 
     /// The window's frame in AppKit coordinates (origin bottom-left of the
