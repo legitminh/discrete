@@ -133,9 +133,10 @@ private enum WindowBrowserCapture {
         }
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        let runningApplications = Dictionary(uniqueKeysWithValues: NSWorkspace.shared.runningApplications.map {
+        // An app without a process id reports -1, which several can share.
+        let runningApplications = Dictionary(NSWorkspace.shared.runningApplications.map {
             ($0.processIdentifier, $0)
-        })
+        }, uniquingKeysWith: { first, _ in first })
         let displays = ApplicationSpaces.displays() ?? []
         let fullscreenWindowIDs = Set(displays.flatMap(\.fullscreenWindowIDs))
         var spaceRanks: [UInt64: Int] = [:]
@@ -143,7 +144,10 @@ private enum WindowBrowserCapture {
             spaceRanks[space] = spaceRanks.count
         }
         var accessibilityDocuments: [pid_t: Set<CGWindowID>] = [:]
-        for pid in Set(content.windows.compactMap { $0.owningApplication?.processID }) where pid != ownPID {
+        // Only regular apps are eligible below, so don't query (and possibly
+        // wait on) every helper process that owns a surface.
+        for pid in Set(content.windows.compactMap { $0.owningApplication?.processID })
+            where pid != ownPID && runningApplications[pid]?.activationPolicy == .regular {
             accessibilityDocuments[pid] = accessibilityDocumentIDs(processID: pid)
         }
         var windowsByID: [CGWindowID: SCWindow] = [:]

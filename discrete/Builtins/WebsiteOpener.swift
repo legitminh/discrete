@@ -24,7 +24,10 @@ enum WebsiteOpener {
     static func url(from address: String) -> URL? {
         let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        let full = trimmed.contains("://") ? trimmed : "\(isLocal(trimmed) ? "http" : "https")://\(trimmed)"
+        // Only a leading scheme counts: a path or query can contain "://" too
+        // (example.com/login?next=https://...).
+        let hasScheme = trimmed.range(of: "^[a-z][a-z0-9+.-]*://", options: [.regularExpression, .caseInsensitive]) != nil
+        let full = hasScheme ? trimmed : "\(isLocal(trimmed) ? "http" : "https")://\(trimmed)"
         guard let url = URL(string: full), url.host?.isEmpty == false else { return nil }
         return url
     }

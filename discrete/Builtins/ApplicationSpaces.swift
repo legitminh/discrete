@@ -38,11 +38,11 @@ enum ApplicationSpaces {
 
     // Keep framework handles open for the lifetime of any resolved pointers.
     private static let skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
-    private static let accessibility = dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_LAZY)
+    nonisolated(unsafe) private static let accessibility = dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_LAZY)
     private static let mainConnection: MainConnection? = symbol(["SLSMainConnectionID", "CGSMainConnectionID"], from: skyLight)
     private static let copyDisplays: CopyDisplays? = symbol(["SLSCopyManagedDisplaySpaces", "CGSCopyManagedDisplaySpaces"], from: skyLight)
     private static let copyWindowSpaces: CopyWindowSpaces? = symbol(["SLSCopySpacesForWindows", "CGSCopySpacesForWindows"], from: skyLight)
-    private static let getWindowID: GetWindowID? = symbol(["_AXUIElementGetWindow"], from: accessibility)
+    nonisolated private static let getWindowID: GetWindowID? = symbol(["_AXUIElementGetWindow"], from: accessibility)
     private static let createAXElement: CreateAXElement? = symbol(["_AXUIElementCreateWithRemoteToken"], from: accessibility)
     private static let getProcessSerialNumber: GetProcessSerialNumber? = symbol(["GetProcessForPID"], from: accessibility)
     private static let setFrontProcess: SetFrontProcess? = symbol(["_SLPSSetFrontProcessWithOptions"], from: skyLight)
@@ -77,7 +77,7 @@ enum ApplicationSpaces {
         return array.compactMap { ($0 as? NSNumber)?.uint64Value }
     }
 
-    static func windowID(of window: AXUIElement) -> CGWindowID? {
+    nonisolated static func windowID(of window: AXUIElement) -> CGWindowID? {
         guard let getWindowID else { return nil }
         var id: CGWindowID = 0
         return getWindowID(window, &id) == AXError.success.rawValue && id != 0 ? id : nil
@@ -248,7 +248,7 @@ enum ApplicationSpaces {
             ?? (dictionary["ManagedSpaceID"] as? NSNumber)?.uint64Value
     }
 
-    private static func symbol<T>(_ names: [String], from handle: UnsafeMutableRawPointer?) -> T? {
+    nonisolated private static func symbol<T>(_ names: [String], from handle: UnsafeMutableRawPointer?) -> T? {
         guard let handle else { return nil }
         for name in names {
             if let address = dlsym(handle, name) { return unsafeBitCast(address, to: T.self) }

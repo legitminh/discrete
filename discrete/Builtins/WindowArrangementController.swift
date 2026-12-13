@@ -29,6 +29,8 @@ final class WindowArrangementController {
 
     private var history: [WindowKey] = []
     private var observationTimer: Timer?
+    private let observationQueue = DispatchQueue(label: "minh.discrete.focus-history", qos: .utility)
+    private var isSampling = false
     private var session: Session?
     private var arrangementGeneration = 0
 
@@ -99,8 +101,32 @@ final class WindowArrangementController {
     }
 
     private func sampleFocusedWindow() {
-        guard isDiscreteActive?() != true, let focused = focusedWindow() else { return }
-        record(focused.key)
+        guard !isSampling, isDiscreteActive?() != true, AXIsProcessTrusted(),
+              let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+              pid != ProcessInfo.processInfo.processIdentifier else { return }
+        isSampling = true
+        // An unresponsive app makes this query wait for its timeout. The main
+        // thread services the keyboard tap, so waiting there several times a
+        // second would delay typing in every app.
+        observationQueue.async { [weak self] in
+            let id = Self.focusedWindowID(processID: pid)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isSampling = false
+                guard let id, self.isDiscreteActive?() != true,
+                      NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+                self.record(WindowKey(id: id, processID: pid))
+            }
+        }
+    }
+
+    nonisolated private static func focusedWindowID(processID: pid_t) -> CGWindowID? {
+        let application = AXUIElementCreateApplication(processID)
+        AXUIElementSetMessagingTimeout(application, 0.25)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(application, kAXFocusedWindowAttribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return ApplicationSpaces.windowID(of: value as! AXUIElement)
     }
 
     private func record(_ key: WindowKey) {

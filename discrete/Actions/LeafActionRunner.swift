@@ -9,16 +9,24 @@ enum LeafActionRunner {
     static func run(_ url: URL) {
         print("🚀 Running leaf action: \(url.path)")
 
-        let isExecutable = FileManager.default.isExecutableFile(atPath: url.path)
         let isAppBundle = url.pathExtension.lowercased() == "app"
 
         if isAppBundle {
             ApplicationOpener.open(url)
-        } else if isExecutable {
+        } else if isScript(url) {
             runScript(at: url)
         } else {
             if NSWorkspace.shared.open(url) { SearchUsageStore.shared.recordOpen(url) }
         }
+    }
+
+    /// Directories carry the executable (search) permission too, so a document
+    /// package the file picker offers as one file (.rtfd, .xcodeproj, ...)
+    /// must be opened in its app, not handed to the shell.
+    static func isScript(_ url: URL) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+            && !isDirectory.boolValue && FileManager.default.isExecutableFile(atPath: url.path)
     }
 
     /// Runs the script through the user's own login+interactive shell

@@ -40,7 +40,9 @@ struct PopupContentView: View {
             }
 
             VStack(alignment: .leading, spacing: PopupLayout.rowSpacing) {
-                ForEach(content.rows) { row in
+                // Identity is the row's position. A new identity per render would
+                // rebuild every row, and restart its scrolling, on each update.
+                ForEach(Array(content.rows.enumerated()), id: \.offset) { _, row in
                     HStack(spacing: PopupLayout.symbolSpacing) {
                         Text(row.symbol)
                             .font(.system(size: 14, weight: .semibold, design: .monospaced))

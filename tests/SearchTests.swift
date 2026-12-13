@@ -135,6 +135,18 @@ import Foundation
         expect(SearchEngine.mergeNameMatches(existing: [book], incoming: [], query: "linear algebra").count == 1, "An empty snapshot cannot erase a valid cached title")
         expect(SearchEngine.mergeNameMatches(existing: [content], incoming: [], query: "linear algebra").isEmpty, "Don't retain unrelated body matches as names")
         expect(SearchEngine.mergeNameMatches(existing: [book], incoming: [book], query: "linear algebra").count == 1, "Merged name snapshots stay deduplicated")
+        let cachedURL = FileManager.default.temporaryDirectory.appendingPathComponent("discrete-\(UUID().uuidString).pdf")
+        FileManager.default.createFile(atPath: cachedURL.path, contents: nil)
+        let cached = SearchEngine.Candidate(result: SearchResult(item: .file(cachedURL), name: cachedURL.lastPathComponent, detail: ""))
+        expect(SearchEngine.existing([cached]).count == 1, "Cached files that still exist are reused")
+        try? FileManager.default.removeItem(at: cachedURL)
+        expect(SearchEngine.existing([cached]).isEmpty, "A file deleted since it was cached is dropped")
+        expect(AppCatalog.baseName("zoom.us.app") == "zoom.us" && AppCatalog.baseName("zoom.us") == "zoom.us", "Only .app is an app's extension")
+        expect(AppCatalog.baseName("Mail.APP") == "Mail" && AppCatalog.baseName("Mail") == "Mail", "The extension is optional and case insensitive")
+        if FileManager.default.fileExists(atPath: "/Applications/Safari.app") {
+            expect(AppCatalog.apps().contains { $0.lastPathComponent == "Safari.app" }, "Safari's hidden system link is still an app")
+        }
+        expect(!AppCatalog.apps().contains { $0.lastPathComponent.hasPrefix(".") }, "Dot-named helper apps stay out")
         let suite = "discrete-search-tests-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }

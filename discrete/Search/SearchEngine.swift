@@ -45,7 +45,7 @@ final class SearchEngine {
         let key = SearchMatcher.Query(query).phrase
         // Keep useful names while Spotlight refreshes. Content evidence belongs
         // only to the exact query that produced it.
-        files = cache[key] ?? files.map { candidate in
+        files = cache[key].map { Self.existing($0) } ?? files.map { candidate in
             var candidate = candidate
             candidate.isContentMatch = false
             candidate.nameScore = nil
@@ -78,6 +78,16 @@ final class SearchEngine {
         return (incoming + retained).filter { candidate in
             if case .file(let url) = candidate.result.item { return seen.insert(url.standardizedFileURL).inserted }
             return true
+        }
+    }
+
+    /// Cached matches outlive a search session, so a file deleted, renamed or
+    /// moved since then must be dropped here. mergeNameMatches would otherwise
+    /// keep it through every later refresh.
+    static func existing(_ candidates: [Candidate]) -> [Candidate] {
+        candidates.filter { candidate in
+            guard case .file(let url) = candidate.result.item else { return true }
+            return FileManager.default.fileExists(atPath: url.path)
         }
     }
 
@@ -168,7 +178,7 @@ final class SearchEngine {
 
     private static func appCandidate(_ url: URL) -> Candidate {
         let name = FileManager.default.displayName(atPath: url.path)
-        let result = SearchResult(item: .app(url), name: (name as NSString).deletingPathExtension, detail: "app")
+        let result = SearchResult(item: .app(url), name: AppCatalog.baseName(name), detail: "app")
         return Candidate(result: result, lastOpened: SearchUsageStore.shared.lastOpened(url, indexedDate: nil), pathDepth: 0)
     }
 

@@ -1,8 +1,7 @@
 import CoreGraphics
 import Foundation
 
-struct OverlayRow: Identifiable {
-    let id = UUID()
+struct OverlayRow {
     let symbol: String
     let label: String
     /// Secondary text after the label (where a search suggestion lives).
